@@ -1,6 +1,6 @@
 import { clearSourceChoice, confirmMicOnly, loadSettings, micOnlyConfirmed, saveSettingsPatch } from '../shared/settings-store.js';
 import { getByPath, estimateMBPerHour } from '../shared/settings-schema.js';
-import { ENTRY, POPUP } from '../shared/strings.js';
+import { ENTRY, PERM, POPUP } from '../shared/strings.js';
 import { listAudioDevices, resolveDevice, DEVICE_CLASS } from '../shared/audio-devices.js';
 import { renderBuildLine, renderPromo } from '../shared/build-info.js';
 import { CONSENT_KEY, CONSENT_VERSION, ENTRY_COMMAND, ENTRY_NOTICE_MAX_AGE_MS, PENDING_ENTRY_KEY,
@@ -373,14 +373,19 @@ async function refresh() {
   const awaitingPerm = s.status === 'awaiting_perm';
 
   $('stateDot').className = `dot ${s.status}`;
-  $('stateText').textContent = {
+  // P300-32: after a permission answer that came too late to continue its Start, say that Start now works
+  const grantedLater = s.status === 'idle' && s.permNotice?.kind === 'granted-later'
+    && Date.now() - s.permNotice.at <= ENTRY_NOTICE_MAX_AGE_MS;
+  $('stateText').textContent = grantedLater ? PERM.grantedLater : {
     idle: 'Ready to record', starting: 'Starting…', recording: 'Recording',
     paused: 'Paused', error: 'Error',
-    awaiting_perm: 'Waiting for microphone permission (see the open tab)',
+    awaiting_perm: PERM.waiting,
   }[s.status] ?? s.status;
 
   if (rec || paused || awaitingPerm) askingMode = false; // a recording started elsewhere answers nothing
-  $('start').hidden = rec || paused || awaitingPerm || askingMode;
+  // P300-32: Start stays while the permission page waits — pressing it brings that page forward, or opens it again
+  // (the owner's 2.2.5 hid it there and offered nothing else, 2026-12-30)
+  $('start').hidden = rec || paused || askingMode;
   $('pause').hidden = !(rec || paused);
   $('stop').hidden  = !(rec || paused);
   $('pause').textContent = paused ? 'Resume' : 'Pause';
@@ -406,8 +411,10 @@ async function refresh() {
   // P300-28d: how to record a meeting that is in another tab (shown before a recording) and, after a menu click or a
   // shortcut press during a recording, why nothing new started.
   const idleLike = s.status === 'idle' || s.status === 'error';
-  $('entryHint').hidden = !idleLike;
-  if (idleLike) {
+  $('entryHint').hidden = !(idleLike || awaitingPerm);
+  if (awaitingPerm) {
+    $('entryHint').textContent = PERM.waitingHint;
+  } else if (idleLike) {
     $('entryHint').textContent = ENTRY.hint(chrome.i18n.getMessage('menuRecordThisTab') || 'Record this tab with IronMemo',
                                             entryShortcut);
   }

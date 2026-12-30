@@ -410,6 +410,23 @@ export const ENTRY = Object.freeze({
     + `right-click the tab and choose “${label}” again, or open the tab and press Start recording.`,
 });
 
+/**
+ * P300-32: the microphone permission step of Start. Start opens the extension's permission page and waits for its
+ * answer; these lines are what the popup shows while it waits and when the wait ends without a recording.
+ */
+export const PERM = Object.freeze({
+  waiting: 'Waiting for microphone permission (see the open tab)',
+  waitingHint: 'Allow the microphone in the tab that opened. Closed it, or no prompt? Press Start recording to open it again.',
+  closed: 'The microphone permission tab was closed before access was allowed. Press Start recording to try again.',
+  timedOut: 'No answer to the microphone permission request. Press Start recording to try again.',
+  denied: 'Microphone access is not allowed. Press Start recording to ask again. If Chrome does not ask, allow it in '
+    + 'chrome://extensions → IronMemo → Details → Site settings → Microphone.',
+  dismissed: 'Chrome closed the microphone prompt without an answer. Press Start recording to ask again. If Chrome does '
+    + 'not ask, allow it in chrome://extensions → IronMemo → Details → Site settings → Microphone.',
+  noMic: 'No microphone found. Check that it is connected, or choose another one in the list.',
+  grantedLater: 'Microphone allowed. Press Start recording to record.',
+});
+
 /** P300-23: version and install source, so a test build is never mistaken for the store one. */
 export const BUILD = Object.freeze({
   // 'normal' is any .crx install; only the store's own package carries the store item id (P300-23b).

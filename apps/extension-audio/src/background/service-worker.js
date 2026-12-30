@@ -34,7 +34,7 @@
 import { getByPath } from '../shared/settings-schema.js';
 import { sourceTypeFromUrl } from '../ingest/source-type.js';
 import { buildSnapshot } from '../shared/build-info.js';
-import { ENTRY } from '../shared/strings.js';
+import { ENTRY, PERM } from '../shared/strings.js';
 import { ENTRY_COMMAND, ENTRY_MENU_ID, PENDING_ENTRY_KEY, hasRecordingConsent } from '../shared/record-entry.js';
 
 // Момент старта ЭТОГО экземпляра service worker'а. performance.now() при
@@ -84,32 +84,104 @@ async function getMicPermission() {
   return r[MIC_PERMISSION_KEY] ?? { granted: false };
 }
 
+// P300-32: a Start without the microphone grant waits for the permission page's answer. Chrome stops an idle MV3
+// service worker (~30 s without events) while the user reads that page, so the wait lives in TWO places: `permWait`
+// in the worker that opened the page, and `captureState.perm` ({tabId, targetTabId, via, at}) for a worker started
+// later. The answer that reaches a new worker continues the same Start within PERM_WAIT_MS, as the first worker would.
+// Measured on the owner's 2.2.5 (2026-12-30): «Allow» came 84.6 s after Start; the new worker ignored the answer and
+// the state stayed `awaiting_perm` with no button in the popup until a browser restart.
+const PERM_WAIT_MS = 5 * 60 * 1000;
+let permWait = null; // { resolve, reject, timer, tabId, onRemoved } — only in the worker that opened the page
+
+function settlePermWait(granted, error = null) {
+  const w = permWait;
+  if (!w) return false;
+  permWait = null;
+  clearTimeout(w.timer);
+  chrome.tabs.onRemoved.removeListener(w.onRemoved);
+  if (granted) w.resolve({ granted: true, tabId: w.tabId });
+  else w.reject(new Error(error || 'NotAllowedError: Permission denied'));
+  return true;
+}
+
+async function focusTab(tabId) {
+  if (tabId == null) return false;
+  try {
+    const t = await chrome.tabs.update(tabId, { active: true });
+    if (t?.windowId != null) await chrome.windows.update(t.windowId, { focused: true }).catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Открыть видимую страницу запроса разрешения. Возвращает промис, который
- * резолвится, когда permission.js пришлёт результат в MIC_PERMISSION_RESULT,
- * или отклоняется по таймауту.
+ * Открыть видимую страницу запроса разрешения (или вернуть на передний план уже открытую) и ждать ответа
+ * permission.js (MIC_PERMISSION_RESULT). Отклоняется, если пользователь закрыл страницу, ответил «нет» или не ответил
+ * за PERM_WAIT_MS.
  */
-function requestMicPermissionInteractively() {
-  return new Promise(async (resolve, reject) => {
-    const url = chrome.runtime.getURL(PERMISSION_PATH);
-    const tab = await chrome.tabs.create({ url, active: true });
-
-    const timeoutMs = 5 * 60 * 1000; // 5 минут — пользователю может потребоваться время
-    const timer = setTimeout(() => {
-      chrome.runtime.onMessage.removeListener(listener);
-      reject(new Error('Пользователь не ответил в разумное время — старт отменён.'));
-    }, timeoutMs);
-
-    const listener = (msg, sender) => {
-      if (msg?.target === 'background' && msg?.type === 'MIC_PERMISSION_RESULT') {
-        clearTimeout(timer);
-        chrome.runtime.onMessage.removeListener(listener);
-        if (msg.granted) resolve({ granted: true, tabId: tab.id });
-        else reject(new Error(msg.error || 'Разрешение не выдано.'));
-      }
+async function requestMicPermissionInteractively({ targetTabId = null, via = 'popup', reuseTabId = null } = {}) {
+  let tabId = null;
+  if (reuseTabId != null) {
+    const t = await chrome.tabs.get(reuseTabId).catch(() => null);
+    if (t?.url?.startsWith(chrome.runtime.getURL(PERMISSION_PATH)) && await focusTab(t.id)) tabId = t.id;
+  }
+  if (tabId == null) tabId = (await chrome.tabs.create({ url: chrome.runtime.getURL(PERMISSION_PATH), active: true })).id;
+  await setState({ status: 'awaiting_perm', error: null, perm: { tabId, targetTabId, via, at: Date.now() }, lastPermTabId: tabId });
+  // Every entry (popup Start, menu, shortcut) brings an open page forward instead of calling this twice
+  // (startOrFocus, startFromEntry), so there is at most one wait; each callback below acts on its OWN wait only.
+  return new Promise((resolve, reject) => {
+    const w = { resolve, reject, tabId, timer: null, onRemoved: null };
+    w.onRemoved = (closedId) => {
+      if (closedId !== tabId) return;
+      // The page closes itself 2.5 s after a grant, and that answer has arrived by then: only a close without a
+      // grant ends the wait.
+      getMicPermission().then((p) => { if (!p.granted && permWait === w) settlePermWait(false, PERM.closed); }, () => {});
     };
-    chrome.runtime.onMessage.addListener(listener);
+    w.timer = setTimeout(() => { if (permWait === w) settlePermWait(false, PERM.timedOut); }, PERM_WAIT_MS);
+    permWait = w;
+    chrome.tabs.onRemoved.addListener(w.onRemoved);
   });
+}
+
+/** The permission page's answer: to the waiting Start if this worker has it, otherwise from `captureState.perm`. */
+async function onMicPermissionResult(msg) {
+  const error = msg?.granted ? null : String(msg?.error || 'NotAllowedError: Permission denied');
+  if (settlePermWait(!!msg?.granted, error)) return { ok: true, resumed: !!msg?.granted };
+  const s = await getState();
+  if (s.status !== 'awaiting_perm') return { ok: true, resumed: false }; // e.g. the page opened from Settings
+  if (!msg?.granted) {
+    await setState({ status: 'error', error: translateError(error), errorRaw: error, perm: null });
+    return { ok: true, resumed: false };
+  }
+  if (s.perm && Date.now() - s.perm.at <= PERM_WAIT_MS) {
+    // The same Start continues (its tab was resolved before the permission step and kept in `perm`).
+    startCapture({ tabId: s.perm.targetTabId, via: s.perm.via, resumedAfterPermission: true }).catch(() => {});
+    return { ok: true, resumed: true };
+  }
+  await setState({ status: 'idle', error: null, perm: null, permNotice: { kind: 'granted-later', at: Date.now() } });
+  return { ok: true, resumed: false, pressStart: true };
+}
+
+/**
+ * An `awaiting_perm` whose worker is gone: keep it while its page is open and the wait is not over (a grant still
+ * continues the Start); otherwise end it, so the popup never waits for an answer that cannot come.
+ */
+async function reconcilePerm(s) {
+  if (s.status !== 'awaiting_perm' || permWait) return s;
+  const tabOpen = s.perm?.tabId != null && !!(await chrome.tabs.get(s.perm.tabId).catch(() => null));
+  if (tabOpen && s.perm && Date.now() - s.perm.at <= PERM_WAIT_MS) return s;
+  if ((await getMicPermission()).granted) {
+    return setState({ status: 'idle', error: null, perm: null, permNotice: { kind: 'granted-later', at: Date.now() } });
+  }
+  return setState({ status: 'error', error: tabOpen ? PERM.timedOut : PERM.closed, perm: null });
+}
+
+/** Start; while a permission page waits, Start brings that page forward instead of starting a second time. */
+async function startOrFocus(msg) {
+  const s = await reconcilePerm(await getState());
+  if (s.status === 'awaiting_perm' && await focusTab(s.perm?.tabId)) return s;
+  return startCapture(msg);
 }
 
 // ──────────────────────────────────────── offscreen document ──
@@ -144,15 +216,18 @@ async function closeOffscreenIfIdle() {
 
 // ───────────────────────────────────────────────── команды ──
 
-async function startCapture({ tabId, clickedAt = null, via = 'popup' } = {}) {
+async function startCapture({ tabId, clickedAt = null, via = 'popup', resumedAfterPermission = false } = {}) {
   // Замер холодного старта (PLAN-CHANGES B3): каждая ступень — с меткой времени.
   // swAgeMs — сколько service worker жил к моменту START; < ~200 мс = холодный.
   // P300-28d: `entry` says which entry started the recording (popup Start, context menu, shortcut); it lands in the
   // capture report's timeline with the rest of the timings.
   const T = { clickedAt, receivedAt: Date.now(), swAgeMs: Math.round(performance.now()), swBootWall: SW_BOOT.wall, marks: {},
               entry: { via } };
+  // P300-32: a Start continued by a NEW worker after the permission page's answer says so in its timeline
+  if (resumedAfterPermission) T.entry.resumedAfterPermission = true;
   const mark = (name) => { T.marks[name] = Date.now() - T.receivedAt; };
-  await setState({ status: 'starting', error: null });
+  const reuseTabId = (await getState()).lastPermTabId ?? null; // a permission page left open is brought forward
+  await setState({ status: 'starting', error: null, perm: null, permNotice: null });
   mark('stateStarting');
   // P300-23c: which build creates this recording. Bounded (1 s) and never rejects; awaited after the offscreen
   // document is ready, so it overlaps that step and never sits between the tab stream ID and START.
@@ -189,8 +264,7 @@ async function startCapture({ tabId, clickedAt = null, via = 'popup' } = {}) {
       const perm = await getMicPermission();
       mark('permissionChecked');
       if (!perm.granted) {
-        await setState({ status: 'awaiting_perm', error: null });
-        await requestMicPermissionInteractively();
+        await requestMicPermissionInteractively({ targetTabId: targetTab?.id ?? null, via, reuseTabId });
         mark('permissionGranted');
         // Дошли сюда — значит granted; повторный старт не нужен, продолжаем.
       }
@@ -240,33 +314,23 @@ async function startCapture({ tabId, clickedAt = null, via = 'popup' } = {}) {
       appliedReport: res.appliedReport ?? null, startTimings: T,
       lastStopped: null, // I4b: the popup's «Transcribe with IronMemo →» line refers to the LAST stopped recording
       // P300-28d: the captured tab's id (a number, no URL) tells «this tab is already recorded» from «another tab is»
-      tabId: needsTab ? targetTab.id : null, entryNotice: null,
+      tabId: needsTab ? targetTab.id : null, entryNotice: null, perm: null,
     });
   } catch (e) {
     const raw = String(e?.message ?? e);
     // Раскрываем известные ошибки в понятный человеку текст. Оригинал — в поле errorRaw.
     const msg = translateError(raw);
-    await setState({ status: 'error', error: msg, errorRaw: raw, tabId: null });
+    await setState({ status: 'error', error: msg, errorRaw: raw, tabId: null, perm: null });
     await closeOffscreenIfIdle();
     throw e;
   }
 }
 
 function translateError(raw) {
-  if (/Permission dismissed/i.test(raw)) {
-    return 'Chrome не показал диалог разрешения микрофона (известное поведение MV3). '
-         + 'Откройте настройки расширения — там есть кнопка «Показать названия устройств», '
-         + 'она откроет страницу разрешения. Либо: chrome://extensions → Подробнее → '
-         + 'Настройки сайта → Микрофон → Разрешить.';
-  }
-  if (/NotAllowedError/i.test(raw)) {
-    return 'Микрофон не разрешён. Откройте страницу разрешения или chrome://extensions → '
-         + 'Настройки сайта → Микрофон.';
-  }
-  if (/NotFoundError/i.test(raw)) {
-    return 'Не найден выбранный микрофон. Проверьте, что устройство подключено, '
-         + 'и обновите список в настройках.';
-  }
+  // P300-32: the microphone outcomes in English, like the rest of the popup (they were the last Russian lines there)
+  if (/Permission dismissed/i.test(raw)) return PERM.dismissed;
+  if (/NotAllowedError/i.test(raw)) return PERM.denied;
+  if (/NotFoundError/i.test(raw)) return PERM.noMic;
   if (/streamId/i.test(raw) || /stream.*expired/i.test(raw)) {
     return 'Идентификатор захвата вкладки истёк. Попробуйте ещё раз.';
   }
@@ -327,19 +391,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     try {
       switch (msg.type) {
-        case 'GET_STATE':          return sendResponse({ ok: true, state: await getState() });
+        case 'GET_STATE':          return sendResponse({ ok: true, state: await reconcilePerm(await getState()) });
         case 'GET_LEVELS':         return sendResponse({ ok: true, levels: volatileLevels });
-        case 'START':              return sendResponse({ ok: true, state: await startCapture(msg) });
+        case 'START':              return sendResponse({ ok: true, state: await startOrFocus(msg) });
         case 'STOP':               return sendResponse({ ok: true, state: await stopCapture() });
         case 'PAUSE':              return sendResponse({ ok: true, state: await pauseCapture() });
         case 'RESUME':             return sendResponse({ ok: true, state: await resumeCapture() });
         case 'GET_MIC_PERMISSION': return sendResponse({ ok: true, permission: await checkMicPermission() });
         case 'OPEN_PERMISSION':    return sendResponse(await openPermissionPage());
-        case 'MIC_PERMISSION_RESULT': {
-          // Роутится в requestMicPermissionInteractively через собственный listener.
-          // Здесь ничего не делаем, только подтверждаем.
-          return sendResponse({ ok: true });
-        }
+        // P300-32: one handler for both cases — the worker that waits, or a new one (see onMicPermissionResult)
+        case 'MIC_PERMISSION_RESULT': return sendResponse(await onMicPermissionResult(msg));
         case 'OFFSCREEN_EVENT': {
           // 'error' во время записи НЕ переводит статус в error: запись идёт (на паузе
           // по устройству или продолжается без вкладки). Текст показывается как lastWarning.
@@ -436,7 +497,9 @@ async function startFromEntry(tab, via) {
   if (!tab?.id || tab.id === chrome.tabs.TAB_ID_NONE || entryInFlight) return;
   entryInFlight = true;
   try {
-    const s = await getState();
+    const s = await reconcilePerm(await getState());
+    // P300-32: a Start waiting for the microphone answer: bring its page forward (the user is mid-way through Start)
+    if (s.status === 'awaiting_perm' && await focusTab(s.perm?.tabId)) return;
     if (ENTRY_BUSY.has(s.status)) {
       // One recording at a time (the offscreen pipeline records one tab): say so in the popup; never stop or switch.
       await setState({ entryNotice: { kind: s.tabId === tab.id ? 'busy-same' : 'busy-other', at: Date.now() } });
@@ -481,7 +544,7 @@ async function checkForOrphanedSession() {
     await setState({
       status: 'idle',
       orphaned: s.sessionId ? { sessionId: s.sessionId, startedAt: s.startedAt, detectedAt, recovery: null } : null,
-      error: null,
+      error: null, perm: null,
     });
     if (s.sessionId) {
       await chrome.action.setBadgeText({ text: '?' });

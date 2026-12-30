@@ -39,11 +39,13 @@ async function requestPermission() {
     $('close').hidden = false;
     $('grant').hidden = true;
 
-    // Tell whoever opened us that we succeeded. The service worker listens.
+    // Tell whoever opened us that we succeeded. The service worker listens; P300-32: it continues the Start that
+    // opened this page (even after Chrome restarted the worker), or says the Start is over and must be pressed again.
     try {
-      await chrome.runtime.sendMessage({
+      const r = await chrome.runtime.sendMessage({
         target: 'background', type: 'MIC_PERMISSION_RESULT', granted: true, returnPath,
       });
+      if (r?.pressStart) setStatus('Microphone allowed. Click the IronMemo icon and press Start recording.', 'ok');
     } catch { /* nobody is listening — that is fine */ }
 
     // Auto-close after a short pause so the user sees confirmation.
