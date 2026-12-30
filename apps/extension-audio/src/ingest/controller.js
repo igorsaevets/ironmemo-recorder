@@ -97,6 +97,10 @@ const FAILURE_KEYS = new Map([
 ]);
 function serverFailureReason(rec) {
   if (rec?.failed_insufficient_credits) return 'insufficient_credits';
+  // P300-30d: a deleted row is never held. With the staff key or the flag it read as staff_notified, and checkParked
+  // (neither needs_payment nor error) unparked it, poll read `deleted` and held it again — «looking into it» for a
+  // deleted recording, re-read every minute. It keeps the reason 2.2.5 gave it.
+  if (rec?.status === 'deleted') return 'server_deleted';
   const key = rec?.failure_message_key ?? null;
   if (key !== null && FAILURE_KEYS.has(key)) return FAILURE_KEYS.get(key);
   if (key === null && rec?.failure_reason === 'no_speech') return 'no_speech';
@@ -877,7 +881,8 @@ export class IngestController {
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
         mark(errInfo(e));
-        // P300-30c: capped like withRetry's waits, so a long Retry-After cannot switch the automatic re-reads off for hours
+        // P300-30c: capped at RETRY_AFTER_MAX_MS (withRetry refuses a longer wait outright; this background re-read has
+        // nobody to hand it to, so it waits the cap), so a long Retry-After cannot switch the automatic re-reads off for hours
         if (Number.isFinite(e?.retryAfterMs)) job.parked.notBefore = Date.now() + Math.min(Math.max(0, e.retryAfterMs), RETRY_AFTER_MAX_MS);
         if (e instanceof ApiError && e.status === 404) {
           // the same reading as syncCompleted: another account, a merge still carrying the rows across, or gone
