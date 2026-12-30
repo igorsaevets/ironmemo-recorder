@@ -1,6 +1,10 @@
-# CWS Listing Description — v2.2.6 draft
+# CWS Listing Description — v2.2.7 draft
 
-v2.2.6 (2026-11-13, P300-30b): the «New in» line names the one user-visible change in 2.2.6 — a recording the
+v2.2.7 (2026-12-30, P300-30d): 2.2.6 was never uploaded, so the «New in 2.2.7» line carries the 2.2.6 sentence (the
+server's reason for a failed recording) plus one sentence for P300-32 — a late answer to the microphone prompt no
+longer leaves the popup stuck on «Waiting for microphone permission» without a Start button; the P300-30c and
+P300-30d fixes are internal and get no words; the 2.2.5 … 2.2.0 items stay in the same paragraph.
+v2.2.6 (2026-11-13, P300-30b; never uploaded): the «New in» line names the one user-visible change in 2.2.6 — a recording the
 server failed for a reason it names shows that reason and the one action that helps («Upload again», a link to the
 earlier recording, «nothing to do») instead of a general error with Retry (P300-30); the 2.2.5, 2.2.4, 2.2.3, 2.2.2,
 2.2.1 and 2.2.0 items stay in the same paragraph.
@@ -58,7 +62,7 @@ Click Transcribe on any recording to send it to IronMemo for a text transcript a
 • The local recording stays on your device — the upload is a copy, not a move
 • You can delete the server copy at any time from the Recordings page
 
-🆕 New in 2.2.6: when IronMemo cannot process a recording and says why, the Recordings page shows that reason and the one step that helps, instead of a general error with Retry: "The upload did not finish" and "IronMemo needs this recording uploaded again" offer "Upload again" (the recording in your browser goes up as a new one), "Already on IronMemo" links to the recording you uploaded earlier, and "IronMemo is looking into this recording" tells you there is nothing to do. New in 2.2.5: if an older version left IronMemo recording only your microphone, the first Start asks once whether it is a meeting ("Meeting: record tab audio too", so the other people are in the recording) or a voice note ("Voice note: microphone only"), and your answer starts the recording. New in 2.2.4: record a meeting from another tab or window without switching to it: right-click that tab and choose "Record this tab with IronMemo". The same item is on the page's right-click menu, and Ctrl+Shift+Y (⌘+Shift+Y on a Mac) records the tab you are on. New in 2.2.3: when a recording has no speech in it (say, a muted or blocked microphone), the Recordings page says so and tells you what to check, instead of offering to send the same file again; recordings that hold only your microphone are marked "Microphone only". New in 2.2.2: a link to transcribe your recordings on ironmemo.com — in the popup and the Recordings page. New in 2.2.1: a new install records your microphone and the tab together (before, only the microphone), and the popup warns you when only your microphone is being recorded. New in 2.2.0: credits and free minutes on the Recordings page, the price before an upload, a clear "waiting for payment" state, and accounts with several workspaces.
+🆕 New in 2.2.7: when IronMemo cannot process a recording and says why, the Recordings page shows that reason and the one step that helps, instead of a general error with Retry: "The upload did not finish" and "IronMemo needs this recording uploaded again" offer "Upload again" (the recording in your browser goes up as a new one), "Already on IronMemo" links to the recording you uploaded earlier, and "IronMemo is looking into this recording" tells you there is nothing to do. Answering the microphone prompt late no longer leaves the popup stuck without a Start button: the recording starts once you allow the microphone (after a long pause, press Start again), and Start brings the prompt back if you closed it. New in 2.2.5: if an older version left IronMemo recording only your microphone, the first Start asks once whether it is a meeting ("Meeting: record tab audio too", so the other people are in the recording) or a voice note ("Voice note: microphone only"), and your answer starts the recording. New in 2.2.4: record a meeting from another tab or window without switching to it: right-click that tab and choose "Record this tab with IronMemo". The same item is on the page's right-click menu, and Ctrl+Shift+Y (⌘+Shift+Y on a Mac) records the tab you are on. New in 2.2.3: when a recording has no speech in it (say, a muted or blocked microphone), the Recordings page says so and tells you what to check, instead of offering to send the same file again; recordings that hold only your microphone are marked "Microphone only". New in 2.2.2: a link to transcribe your recordings on ironmemo.com — in the popup and the Recordings page. New in 2.2.1: a new install records your microphone and the tab together (before, only the microphone), and the popup warns you when only your microphone is being recorded. New in 2.2.0: credits and free minutes on the Recordings page, the price before an upload, a clear "waiting for payment" state, and accounts with several workspaces.
 
 ⛔ What it does NOT do
 
@@ -110,7 +114,7 @@ Source code (MIT): https://github.com/igorsaevets/ironmemo-recorder
 • Локальная запись остаётся на устройстве — загружается копия, не оригинал
 • Серверную копию можно удалить в любой момент со страницы «Записи»
 
-🆕 Новое в 2.2.6: если IronMemo не может обработать запись и называет причину, страница «Записи» показывает эту причину и один шаг, который поможет, а не общую ошибку с кнопкой Retry: при «The upload did not finish» и «IronMemo needs this recording uploaded again» есть кнопка «Upload again» (запись из браузера уйдёт как новая), «Already on IronMemo» ведёт к записи, загруженной раньше, а «IronMemo is looking into this recording» означает, что делать ничего не нужно. Новое в 2.2.5: если старая версия оставила запись только с микрофона, первое нажатие Start один раз спросит, встреча это («Meeting: record tab audio too» — тогда собеседники тоже попадут в запись) или голосовая заметка («Voice note: microphone only»), и ваш ответ сразу запускает запись. Новое в 2.2.4: встречу в другой вкладке или окне можно записать, не переключаясь на неё: нажмите на эту вкладку правой кнопкой и выберите «Записать эту вкладку в IronMemo». Тот же пункт есть в меню страницы, а Ctrl+Shift+Y (⌘+Shift+Y на Mac) записывает открытую вкладку. Новое в 2.2.3: если в записи нет речи (например, микрофон был выключен или заблокирован), страница «Записи» прямо говорит об этом и подсказывает, что проверить, а не предлагает отправить тот же файл ещё раз; записи только с вашего микрофона помечены «Microphone only». Новое в 2.2.2: ссылка на расшифровку записей на ironmemo.com — в окне расширения и на странице «Записи». Новое в 2.2.1: после установки записываются сразу микрофон и звук вкладки (раньше — только микрофон), а окно расширения предупреждает, когда записывается только ваш микрофон. Новое в 2.2.0: кредиты и бесплатные минуты на странице «Записи», цена до загрузки, понятный статус «ждёт оплаты» и аккаунты с несколькими рабочими пространствами.
+🆕 Новое в 2.2.7: если IronMemo не может обработать запись и называет причину, страница «Записи» показывает эту причину и один шаг, который поможет, а не общую ошибку с кнопкой Retry: при «The upload did not finish» и «IronMemo needs this recording uploaded again» есть кнопка «Upload again» (запись из браузера уйдёт как новая), «Already on IronMemo» ведёт к записи, загруженной раньше, а «IronMemo is looking into this recording» означает, что делать ничего не нужно. Если ответить на запрос доступа к микрофону не сразу, окно расширения больше не зависает без кнопки Start: запись начнётся, как только вы разрешите микрофон (после долгой паузы нажмите Start ещё раз), а Start снова откроет запрос, если вы его закрыли. Новое в 2.2.5: если старая версия оставила запись только с микрофона, первое нажатие Start один раз спросит, встреча это («Meeting: record tab audio too» — тогда собеседники тоже попадут в запись) или голосовая заметка («Voice note: microphone only»), и ваш ответ сразу запускает запись. Новое в 2.2.4: встречу в другой вкладке или окне можно записать, не переключаясь на неё: нажмите на эту вкладку правой кнопкой и выберите «Записать эту вкладку в IronMemo». Тот же пункт есть в меню страницы, а Ctrl+Shift+Y (⌘+Shift+Y на Mac) записывает открытую вкладку. Новое в 2.2.3: если в записи нет речи (например, микрофон был выключен или заблокирован), страница «Записи» прямо говорит об этом и подсказывает, что проверить, а не предлагает отправить тот же файл ещё раз; записи только с вашего микрофона помечены «Microphone only». Новое в 2.2.2: ссылка на расшифровку записей на ironmemo.com — в окне расширения и на странице «Записи». Новое в 2.2.1: после установки записываются сразу микрофон и звук вкладки (раньше — только микрофон), а окно расширения предупреждает, когда записывается только ваш микрофон. Новое в 2.2.0: кредиты и бесплатные минуты на странице «Записи», цена до загрузки, понятный статус «ждёт оплаты» и аккаунты с несколькими рабочими пространствами.
 
 ⛔ Чего НЕ делает
 
@@ -134,7 +138,21 @@ Source code (MIT): https://github.com/igorsaevets/ironmemo-recorder
 
 ---
 
-## Changes from v2.2.5 listing (v2.2.6)
+## Changes from v2.2.5 listing (v2.2.7)
+
+1. **«New in» line** (EN + RU): the 2.2.6 sentence below, now headed 2.2.7 (2.2.6 never reached the store), plus one
+   sentence for P300-32, runtime-tested with `.claude/scripts/probe_p300_32_perm_stuck.py` (the project folder) on CfT
+   152 and 159 before the release and on the release zip on 152, 157, 158 and 159 (`03-research/2026-12-30-p300-30d-
+   release-227/RESULT.md`): with the service worker stopped while the permission page was open, «Allow» continued the
+   same Start into a recording; while waiting, the popup offers Start; Start again brings the same page forward;
+   after the page was closed, Start opens it again. «After a long pause, press Start again» = the 5-minute limit
+   (`PERM_WAIT_MS`, read in code, not measured — the probe does not wait 5 minutes): a later «Allow» only stores the
+   grant and the popup says «Microphone allowed. Press Start recording to record.»
+2. **No new permission**: the manifest differs from 2.2.5 only in `version`.
+3. **Not claimed**: the P300-30c and P300-30d fixes («Upload again» after a lost create; a held row deleted on the
+   server) are internal; the same «Not claimed» items as 2.2.6 below.
+
+## Changes from v2.2.5 listing (v2.2.6, never uploaded — superseded by v2.2.7)
 
 1. **«New in» line** (EN + RU), runtime-tested on the mock server with Chrome for Testing 152.0.7977.82
    (`.claude/scripts/test_ingest.py` 155/155, 18 checks new; `03-research/2026-11-13-p300-30-server-reasons/RESULT.md`
